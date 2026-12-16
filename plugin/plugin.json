@@ -1,0 +1,15 @@
+{
+  "name": "agy-title-pro",
+  "displayName": "AGY Title Pro",
+  "version": "1.0.0",
+  "description": "极简会话标题与动态任务状态，支持四套主题和手动标题保护。",
+  "author": {
+    "name": "jimmypeng-ai"
+  },
+  "suggestedPrompts": [
+    "展示 AGY Title Pro 的主题并切换到专注模式",
+    "检查 agy-title-pro 的运行状态、Hook 和模型配置",
+    "预览当前对话的新标题",
+    "固定当前对话标题或暂停自动命名"
+  ]
+}

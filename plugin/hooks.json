@@ -1,0 +1,11 @@
+{
+  "agy-title-pro": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "/opt/homebrew/bin/python3 ./scripts/agy_title_pro.py hook || /usr/local/bin/python3 ./scripts/agy_title_pro.py hook || python3 ./scripts/agy_title_pro.py hook || python ./scripts/agy_title_pro.py hook || py -3 ./scripts/agy_title_pro.py hook",
+        "timeout": 10
+      }
+    ]
+  }
+}
