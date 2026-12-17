@@ -1,8 +1,12 @@
 <p align="center">
-  <img src="assets/readme/hero.gif" width="100%" alt="AGY Title Pro：登录模块的验证码修复从等待确认变为完成">
+  <img src="assets/readme/hero.gif" width="100%" alt="AGY Title Pro 在 Antigravity 侧栏自动更新会话标题，验证码修复从等待确认变为已完成">
 </p>
 
-`AGY Title Pro` 是 Antigravity 桌面端插件，包含 `Stop` Hook 与配套管理 Skill。每轮对话结束后，后台用独立轻量模型提取主题并推断当前任务状态，默认按系统首选语言生成会话标题，无需配置 API Key。
+# AGY Title Pro · Antigravity 会话自动命名插件
+
+**AGY Title Pro** 为 Google Antigravity 桌面端自动生成多语言会话标题，在侧栏显示任务进度。默认跟随系统语言，也可固定为简体中文。插件包含 `Stop` Hook 和管理 Skill，复用已登录的 `agy` CLI，无需额外配置 API Key。
+
+An unofficial Google Antigravity plugin that automatically names chats in your preferred language and shows task status in the sidebar.
 
 > 非官方社区插件，与 Google 及 Antigravity 无隶属关系。
 
@@ -115,7 +119,3 @@ python3 -m unittest discover -s plugin/tests -v
 - **数据与隐私边界**：命名时通过本机 `agy` CLI 联网调用 Antigravity 模型服务，发送当前标题、项目名提示、首轮目标与近期对话摘录（最近 5 轮），遇到同项目重名重试时还会附带冲突标题。处理敏感内容前请先执行 `pause`。本地状态与日志记录会话标题、状态原因及错误信息，请勿直接分享未脱敏的日志或数据目录内容。
 - **历史与重名边界**：仅对后续产生新轮次的会话生效，不批量扫描或自动翻译旧记录。同项目内重名且重试后仍无法区分时保留原名。
 - **平台兼容**：仅适用于 Antigravity 桌面端。已在 macOS 完成本机验证。Windows 与 Linux 仅做代码兼容，尚未在目标桌面环境实测。Windows 终端若 `python3` 指向商店占位程序，请改用 `py -3` 或 `python`。
-
-## 参与开发与延伸阅读
-
-参与开发与验收规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。内部脚本与规则见 [themes.py](plugin/scripts/themes.py)、[naming.md](plugin/prompts/naming.md)、[SKILL.md](plugin/skills/agy-title-pro/SKILL.md)，上游参考版本见 [oil-oil/oil-agy-title@f55d3d9](https://github.com/oil-oil/oil-agy-title/tree/f55d3d915d384bd6eee1005d17a1a5c9139696a4)。
