@@ -25,11 +25,13 @@ from agy_adapter import (
     BackendError,
     DEFAULT_MODEL,
     ModelSkipped,
+    ModelTimeout,
     app_data_dir,
     find_agy,
     generate_title,
 )
 import file_lock
+from title_language import language_code, resolve, needs_translation
 from themes import CATEGORIES, STATES, THEMES, examples, render
 from usage_ledger import usage_report
 
@@ -37,11 +39,13 @@ PLUGIN_ROOT = SCRIPT_DIR.parent
 DEFAULTS = {
     "enabled": True,
     "theme": "focus",
+    "language": "system",
     "model": DEFAULT_MODEL,
     "agy_bin": None,
     "recent_turns": 5,
     "max_context_chars": 14000,
     "model_timeout_seconds": 60,
+    "retry_on_timeout": True,
     "max_parallel_workers": 2,
     "allow_pbtxt_fallback": True,
 }
@@ -82,8 +86,11 @@ def atomic_json(path: Path, value: dict) -> None:
 
 def load_config(root: Path) -> dict:
     config = DEFAULTS | read_json(root / "config.json")
+    config["target_language"] = resolve(config["language"])
     if config["theme"] not in THEMES:
         raise ValueError("未知主题")
+    if not isinstance(config["retry_on_timeout"], bool):
+        raise ValueError("retry_on_timeout 必须是布尔值")
     if not isinstance(config["enabled"], bool):
         raise ValueError("enabled 必须是布尔值")
     if not isinstance(config["allow_pbtxt_fallback"], bool):
@@ -213,6 +220,7 @@ def snapshot(conversation: dict, config: dict) -> dict:
     signature = json.dumps(
         {
             "policy_version": POLICY_VERSION,
+            "language": config["target_language"],
             "project_hint": context["project_hint"],
             "latest_id": latest_id,
             "effective": [
@@ -333,8 +341,11 @@ def ensure_title_active(backend: AntigravityBackend, conversation_id: str, root:
 
 
 def limited_title(root: Path, conversation_id: str, config: dict, context: dict, *, before_model=None):
-    deadline = time.monotonic() + config["model_timeout_seconds"]
-    with worker_slot(root, config["max_parallel_workers"], config["model_timeout_seconds"]) as acquired:
+    budget = config["model_timeout_seconds"]
+    if context.get("timeout_retry"):
+        budget = min(180, budget + 15)
+    deadline = time.monotonic() + budget
+    with worker_slot(root, config["max_parallel_workers"], budget) as acquired:
         remaining = deadline - time.monotonic()
         if not acquired or remaining <= 0:
             raise BackendError("后台命名并发已满；本次保留原标题")
@@ -373,7 +384,7 @@ def process_conversation(
     if not config["enabled"]:
         return {"status": "disabled"}
 
-    wait_sec = config["model_timeout_seconds"] * 2 + 15 if from_hook else 0
+    wait_sec = config["model_timeout_seconds"] * 2 + 40 if from_hook else 0
     with conversation_lock(root, conversation_id, wait_sec) as acquired:
         if not acquired:
             return {"status": "busy"}
@@ -413,6 +424,29 @@ def process_conversation(
                 audit(root, conversation_id, {"status": "initial_baseline_recovered"})
         if state.get("locked"):
             return {"status": "locked", "title": before["title"]}
+        # A file-only write may precede the desktop service. Reconcile ONLY the
+        # exact stale pair recorded earlier, never an arbitrary external rename.
+        pending = state.get("sync_pending")
+        if pending and apply and isinstance(backend, AntigravityBackend):
+            wanted = state.get("last_generated_title")
+            if (wanted and conv.get("read_backend") == "conversation_service"
+                    and before["title"] == pending["previous_title"]
+                    and backend.annotation_title(conversation_id) == wanted):
+                if not load_config(root)["enabled"]:
+                    return {"status": "disabled"}
+                try:
+                    backend.rename(conversation_id, wanted, expected_title=before["title"],
+                                   allow_pbtxt_fallback=False)
+                except ModelSkipped as exc:
+                    return {"status": exc.status}
+                except BackendError:
+                    return {"status": "sync_pending", "title": wanted}
+                before["title"] = wanted
+                conv["name"] = wanted
+            if before["title"] == wanted and (conv.get("read_backend") == "conversation_service"
+                    or backend.sync_status(conversation_id, wanted) == "indexed"):
+                state.pop("sync_pending", None)
+                atomic_json(path, state)
         if established and "last_seen_title" in state and state["last_seen_title"] != before["title"]:
             if apply:
                 state.update(locked=True, lock_reason="检测到外部改名", last_seen_title=before["title"])
@@ -425,9 +459,17 @@ def process_conversation(
         previous = state.get("task_state", "idle")
         unchanged = state.get("last_fingerprint") == before["fingerprint"]
         if unchanged and (not topic or state.get("theme") == theme):
-            return {"status": "unchanged", "title": before["title"], "task_state": previous}
+            result = {"status": "unchanged", "title": before["title"], "task_state": previous}
+            if state.get("sync_pending"):
+                result["desktop_sync"] = "pending"
+            elif pending and apply:
+                result["desktop_sync"] = ("service_confirmed" if conv.get("read_backend") == "conversation_service"
+                                          else "indexed")
+            return result
         context = {**before["context"], "current_title": topic or before["title"],
-                   "previous_state": previous}
+                   "previous_state": previous, "target_language": config["target_language"],
+                   "language_changed": state.get("language") != config["target_language"]}
+        retried = False
         skipped = confirmation_only(conv, state, config) if topic and not unchanged else 0
         try:
             ensure_title_active(backend, conversation_id, root)
@@ -436,7 +478,33 @@ def process_conversation(
                        "reason": "仅切换主题" if unchanged else "仅收到确认"}
                 usage = {}
             else:
-                raw, usage = generator(context)
+                try:
+                    raw, usage = generator(context)
+                except ModelTimeout:
+                    if not (from_hook and apply and config["retry_on_timeout"]):
+                        raise
+                    time.sleep(1.5)
+                    live = load_config(root)
+                    if not live["enabled"]:
+                        return {"status": "disabled"}
+                    if read_json(path).get("locked"):
+                        return {"status": "locked"}
+                    latest = backend.read(conversation_id, transcript_path=transcript_path,
+                                          workspace_paths=workspace_paths, cwd=cwd)
+                    if latest.get("archived") or latest.get("is_subagent"):
+                        return {"status": "inactive"}
+                    check = snapshot(latest, live)
+                    if (live != config or check["title"] != before["title"]
+                            or check["fingerprint"] != before["fingerprint"]):
+                        return {"status": "stale_result"}
+                    retried = True
+                    audit(root, conversation_id, {"status": "timeout_retry"})
+                    reduced = {**context, "recent_turns": context["recent_turns"][-2:],
+                               "timeout_retry": True}
+                    try:
+                        raw, usage = generator(reduced)
+                    except ModelTimeout:
+                        return {"status": "timeout_exhausted", "attempts": 2}
         except ModelSkipped as exc:
             return {"status": exc.status}
 
@@ -444,7 +512,7 @@ def process_conversation(
         conflicts = conflicting_titles(backend, root, conversation_id, candidate["title"],
                                        before["scope_key"], conv.get("project_id", ""))
         if candidate["action"] == "rename" and conflicts:
-            if unchanged or skipped:
+            if unchanged or skipped or retried:
                 return {"status": "ambiguous_title", "title": before["title"], "usage": usage}
             try:
                 ensure_title_active(backend, conversation_id, root)
@@ -462,13 +530,18 @@ def process_conversation(
             ):
                 return {"status": "ambiguous_title", "title": before["title"], "usage": usage}
 
+        if needs_translation(candidate["topic"], config["target_language"]):
+            return {"status": "language_mismatch", "title": before["title"], "usage": usage}
         result = {
+            "language": config["target_language"],
             "status": "preview",
             **candidate,
             "previous_title": before["title"],
             "read_backend": conv.get("read_backend", ""),
             "usage": usage,
         }
+        if retried:
+            result["timeout_retries"] = 1
         if skipped:
             result["skip_reason"] = "confirmation_only"
         if not apply:
@@ -476,7 +549,7 @@ def process_conversation(
 
         # 写入前再次检查：防止模型运行期间用户发了新消息、手动改名、暂停或归档。
         latest_config = load_config(root)
-        if latest_config["theme"] != theme:
+        if latest_config["theme"] != theme or latest_config["target_language"] != config["target_language"]:
             return {"status": "stale_result", "title": before["title"]}
         if not latest_config["enabled"]:
             return {"status": "disabled"}
@@ -501,22 +574,36 @@ def process_conversation(
         if candidate["action"] == "rename" and candidate["title"] != before["title"]:
             state["pending_title"] = candidate["title"]
             atomic_json(path, state)
-            write_backend = backend.rename(
-                conversation_id,
-                candidate["title"],
-                allow_pbtxt_fallback=config["allow_pbtxt_fallback"],
-            )
-            verified = backend.read(conversation_id, transcript_path=transcript_path,
-                                    workspace_paths=workspace_paths, cwd=cwd)
-            if verified.get("name") != candidate["title"]:
-                raise BackendError("标题写入后读回核验不一致")
+            try:
+                write_backend = backend.rename(
+                    conversation_id, candidate["title"], expected_title=before["title"],
+                    allow_pbtxt_fallback=latest_config["allow_pbtxt_fallback"],
+                )
+            except ModelSkipped as exc:
+                state.pop("pending_title", None)
+                atomic_json(path, state)
+                return {"status": exc.status}
+            state.pop("sync_pending", None)
+            if write_backend == "pbtxt_fallback":
+                if backend.annotation_title(conversation_id) != candidate["title"]:
+                    raise BackendError("本地标题写入后读回核验不一致")
+                sync = backend.sync_status(conversation_id, candidate["title"])
+                result["desktop_sync"] = sync
+                if sync != "indexed":
+                    state["sync_pending"] = {"previous_title": before["title"]}
+            else:
+                verified = backend.read(conversation_id, transcript_path=transcript_path,
+                                        workspace_paths=workspace_paths, cwd=cwd)
+                if verified.get("name") != candidate["title"]:
+                    raise BackendError("标题写入后读回核验不一致")
+                result["desktop_sync"] = "service_confirmed"
             state.update(last_seen_title=candidate["title"], last_generated_title=candidate["title"])
             state.pop("pending_title", None)
             result["status"] = "renamed"
             result["write_backend"] = write_backend
         else:
             result["status"] = "kept"
-        state.update(topic=candidate["topic"], task_state=candidate["task_state"], theme=theme)
+        state.update(language=config["target_language"], topic=candidate["topic"], task_state=candidate["task_state"], theme=theme)
         if candidate["topic"]:
             state["last_generated_title"] = candidate["title"]
         state["last_fingerprint"] = before["fingerprint"]
@@ -645,8 +732,10 @@ def main() -> int:
     p = sub.add_parser("configure", help="配置内置命名模型、agy 路径或回退开关")
     p.add_argument("--model")
     p.add_argument("--theme", choices=THEMES)
+    p.add_argument("--language", type=language_code, help="system 跟随系统，auto 跟随对话，或 zh-CN、en、ja 等")
     sub.add_parser("themes", help="离线预览所有主题和状态")
     p.add_argument("--agy-bin")
+    p.add_argument("--retry-on-timeout", action=argparse.BooleanOptionalAction, default=None)
     p.add_argument("--allow-pbtxt-fallback", action=argparse.BooleanOptionalAction, default=None)
 
     for name in ("rename", "lock", "unlock"):
@@ -698,12 +787,16 @@ def main() -> int:
             if args.command in ("pause", "resume"):
                 changes["enabled"] = args.command == "resume"
             else:
+                if args.language:
+                    changes["language"] = args.language
                 if args.theme:
                     changes["theme"] = args.theme
                 if args.model:
                     changes["model"] = args.model
                 if args.agy_bin:
                     changes["agy_bin"] = find_agy(args.agy_bin)
+                if args.retry_on_timeout is not None:
+                    changes["retry_on_timeout"] = args.retry_on_timeout
                 if args.allow_pbtxt_fallback is not None:
                     changes["allow_pbtxt_fallback"] = args.allow_pbtxt_fallback
             atomic_json(config_path, changes)
@@ -715,12 +808,19 @@ def main() -> int:
             tracked = len(list(threads_dir.glob("*.json"))) if threads_dir.is_dir() else 0
             logs_dir = root / "logs"
             recent_logs = []
+            index_reader = AntigravityBackend()
             if logs_dir.is_dir():
                 for lp in sorted(logs_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:5]:
                     lines = [ln for ln in lp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
                     if lines:
                         try:
-                            recent_logs.append({"conversation_id": lp.stem, **json.loads(lines[-1])})
+                            event = {"conversation_id": lp.stem, **json.loads(lines[-1])}
+                            if (threads_dir / (lp.stem + ".json")).is_file():
+                                st = read_json(threads_dir / (lp.stem + ".json"))
+                                if st.get("sync_pending") and not st.get("locked"):
+                                    event["desktop_sync"] = index_reader.sync_status(
+                                        lp.stem, st["last_generated_title"])
+                            recent_logs.append(event)
                         except ValueError:
                             pass
             print(json.dumps({
@@ -755,6 +855,7 @@ def main() -> int:
                     state.pop("topic", None)
                     state.pop("task_state", None)
                 state.pop("pending_title", None)
+                state.pop("sync_pending", None)
                 atomic_json(path, state)
                 print(json.dumps({"status": args.command, "conversation_id": cid, "title": current}, ensure_ascii=False))
                 return 0

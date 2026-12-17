@@ -1,0 +1,51 @@
+{
+  "width": 1200,
+  "fps": 30,
+  "duration": 5.4,
+  "colors": 256,
+  "dither": "none",
+  "clip_to_base_alpha": true,
+  "max_size_mb": 2.0,
+  "reveals": [],
+  "layers": [
+    {
+      "id": "waiting",
+      "enter": {
+        "start": -0.1,
+        "end": 0.0,
+        "from": [0, 4]
+      },
+      "exit": {
+        "start": 1.45,
+        "end": 1.8,
+        "to": [0, -4]
+      }
+    },
+    {
+      "id": "done",
+      "enter": {
+        "start": 1.8,
+        "end": 2.25,
+        "from": [0, 4]
+      },
+      "exit": {
+        "start": 4.25,
+        "end": 4.6,
+        "to": [0, -4]
+      }
+    },
+    {
+      "id": "waiting-return",
+      "enter": {
+        "start": 4.6,
+        "end": 5.05,
+        "from": [0, 4]
+      },
+      "exit": {
+        "start": 6.0,
+        "end": 6.5,
+        "to": [0, -4]
+      }
+    }
+  ]
+}

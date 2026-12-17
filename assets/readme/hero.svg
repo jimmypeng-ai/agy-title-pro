@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">AGY Title Pro — 会话自动命名，进度一眼可见</title>
+  <desc id="hero-desc">Antigravity 桌面端会话自动命名插件浅色海报：中央会话行“登录模块 · 验证码修复”保持静止，状态在琥珀半圆“等待确认”与翠绿对号“已完成”之间无重叠切换。</desc>
+
+  <defs>
+    <clipPath id="hero-frame-clip">
+      <rect x="0" y="0" width="1200" height="400" rx="24" ry="24" />
+    </clipPath>
+
+    <linearGradient id="bg-base" x1="0%" y1="15%" x2="100%" y2="85%">
+      <stop offset="0%" stop-color="#EDF4FE" />
+      <stop offset="28%" stop-color="#F6F9FF" />
+      <stop offset="50%" stop-color="#FCFDFE" />
+      <stop offset="72%" stop-color="#F6F5FF" />
+      <stop offset="100%" stop-color="#EEEBFF" />
+    </linearGradient>
+
+    <radialGradient id="wing-ice" cx="8%" cy="42%" r="46%">
+      <stop offset="0%" stop-color="#DDEBFD" stop-opacity="0.62" />
+      <stop offset="68%" stop-color="#EEF5FE" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#FCFDFE" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="wing-lavender" cx="92%" cy="44%" r="46%">
+      <stop offset="0%" stop-color="#E4DFFE" stop-opacity="0.62" />
+      <stop offset="68%" stop-color="#F2EFFD" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#FCFDFE" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="thread-left" x1="0" y1="140" x2="340" y2="308" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#86A6F8" stop-opacity="0.32" />
+      <stop offset="60%" stop-color="#6B7AF2" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#5653ED" stop-opacity="0.16" />
+    </linearGradient>
+
+    <linearGradient id="thread-right" x1="1200" y1="140" x2="860" y2="308" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9B8CFA" stop-opacity="0.32" />
+      <stop offset="60%" stop-color="#6D67F0" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#5653ED" stop-opacity="0.16" />
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#hero-frame-clip)">
+    <!-- Soft porcelain center with pale ice-blue and lavender wings -->
+    <rect x="0" y="0" width="1200" height="400" rx="24" ry="24" fill="url(#bg-base)" />
+    <rect x="0" y="0" width="1200" height="400" fill="url(#wing-ice)" />
+    <rect x="0" y="0" width="1200" height="400" fill="url(#wing-lavender)" />
+    <rect x="0.75" y="0.75" width="1198.5" height="398.5" rx="23.25" ry="23.25" fill="none" stroke="#DCE5F3" stroke-width="1.5" />
+
+    <!-- Left 4 delicate Bezier threads converging behind the central session bar -->
+    <g fill="none" stroke="url(#thread-left)" stroke-linecap="round">
+      <path d="M -8 76 C 102 82, 168 242, 276 286" stroke-width="1.35" />
+      <path d="M -8 148 C 96 154, 170 264, 276 298" stroke-width="1.5" />
+      <path d="M -8 228 C 92 232, 174 290, 276 312" stroke-width="1.5" />
+      <path d="M -8 320 C 98 320, 178 324, 276 326" stroke-width="1.35" />
+    </g>
+
+    <!-- Right 4 delicate Bezier threads converging behind the central session bar -->
+    <g fill="none" stroke="url(#thread-right)" stroke-linecap="round">
+      <path d="M 1208 82 C 1098 88, 1032 244, 924 286" stroke-width="1.35" />
+      <path d="M 1208 156 C 1104 162, 1030 266, 924 298" stroke-width="1.5" />
+      <path d="M 1208 234 C 1108 238, 1026 292, 924 312" stroke-width="1.5" />
+      <path d="M 1208 324 C 1102 324, 1022 324, 924 326" stroke-width="1.35" />
+    </g>
+
+    <!-- Sparse solid blue-violet nodes with crisp white stroke on threads -->
+    <g stroke="#FFFFFF" stroke-width="2">
+      <circle cx="116" cy="146" r="4.2" fill="#6F86F5" />
+      <circle cx="176" cy="240" r="4.8" fill="#5653ED" />
+      <circle cx="88" cy="248" r="3.8" fill="#7D93F7" />
+      <circle cx="164" cy="322" r="4.0" fill="#6873F2" />
+
+      <circle cx="1084" cy="152" r="4.2" fill="#7C72F4" />
+      <circle cx="1024" cy="242" r="4.8" fill="#5653ED" />
+      <circle cx="1112" cy="254" r="3.8" fill="#8B80F7" />
+      <circle cx="1036" cy="324" r="4.0" fill="#6A64F1" />
+    </g>
+
+    <!-- Top centered mini converging 3-curve mark + ANTIGRAVITY wordmark -->
+    <g transform="translate(490, 40)">
+      <g fill="none" stroke-linecap="round">
+        <path d="M 0 3 C 9 3, 12 11, 22 11" stroke="#768BF6" stroke-width="2.1" />
+        <path d="M 3 11 L 22 11" stroke="#5653ED" stroke-width="2.2" />
+        <path d="M 0 19 C 9 19, 12 11, 22 11" stroke="#8577F6" stroke-width="2.1" />
+      </g>
+      <circle cx="22.5" cy="11" r="2.8" fill="#5653ED" />
+      <text x="36" y="17.5" fill="#4E5B7C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="600" letter-spacing="3">ANTIGRAVITY</text>
+    </g>
+
+    <!-- Main product title & subtitle -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
+      <text x="331" y="164" text-anchor="start" fill="#182347" font-size="92" font-weight="700" letter-spacing="-1.8">AGY Title</text>
+      <text x="735" y="164" text-anchor="start" fill="#5653ED" font-size="92" font-weight="700" letter-spacing="-1.8">Pro</text>
+      <text x="600" y="217" text-anchor="middle" fill="#5B6787" font-size="28" font-weight="500" letter-spacing="0.6">会话自动命名，进度一眼可见</text>
+    </g>
+
+    <!-- Very subtle simulated drop shadow under the central white session bar -->
+    <rect x="255" y="269" width="690" height="88" rx="19" ry="19" fill="#5C719E" fill-opacity="0.045" />
+    <rect x="255" y="266.5" width="690" height="88" rx="18.5" ry="18.5" fill="#5C719E" fill-opacity="0.055" />
+
+    <!-- Central single session row (stationary title only) -->
+    <g>
+      <rect x="255" y="264" width="690" height="88" rx="18" ry="18" fill="#FFFFFF" stroke="#D7E1F0" stroke-width="1.5" />
+      <text x="334" y="319.5" fill="#182347" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="32" font-weight="600" letter-spacing="-0.2">登录模块 · 验证码修复</text>
+    </g>
+
+    <!-- State 1 (initial): Amber half-circle ◐ + 等待确认 light pill -->
+    <g id="waiting">
+      <circle cx="297" cy="308" r="11.5" fill="none" stroke="#E08B1A" stroke-width="2.5" />
+      <path d="M 297 296.5 A 11.5 11.5 0 0 0 297 319.5 Z" fill="#E08B1A" />
+
+      <rect x="786" y="286" width="132" height="44" rx="12" ry="12" fill="#FFF7E8" stroke="#F4D79E" stroke-width="1.2" />
+      <text x="852" y="315.5" text-anchor="middle" fill="#B86B09" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="600">等待确认</text>
+    </g>
+
+    <!-- State 1 return copy for seamless loop end -->
+    <g id="waiting-return">
+      <circle cx="297" cy="308" r="11.5" fill="none" stroke="#E08B1A" stroke-width="2.5" />
+      <path d="M 297 296.5 A 11.5 11.5 0 0 0 297 319.5 Z" fill="#E08B1A" />
+
+      <rect x="786" y="286" width="132" height="44" rx="12" ry="12" fill="#FFF7E8" stroke="#F4D79E" stroke-width="1.2" />
+      <text x="852" y="315.5" text-anchor="middle" fill="#B86B09" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="600">等待确认</text>
+    </g>
+
+    <!-- State 2 (final in static SVG): Opaque white covers over icon & badge slots + emerald ✓ & 已完成 light pill -->
+    <g id="done">
+      <rect x="278" y="288" width="38" height="40" rx="8" ry="8" fill="#FFFFFF" />
+      <path d="M 287.5 308.5 L 294.5 315.5 L 308 301.2" fill="none" stroke="#129E68" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+
+      <rect x="782" y="282" width="140" height="52" rx="13" ry="13" fill="#FFFFFF" />
+      <rect x="786" y="286" width="132" height="44" rx="12" ry="12" fill="#ECFBF4" stroke="#AEE7CB" stroke-width="1.2" />
+      <text x="852" y="315.5" text-anchor="middle" fill="#0E8457" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="600">已完成</text>
+    </g>
+  </g>
+</svg>

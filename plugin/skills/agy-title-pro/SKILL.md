@@ -1,10 +1,10 @@
 ---
 name: agy-title-pro
-description: 管理 Antigravity 桌面端会话的后台自动命名：配置极简标题、任务状态与显示主题，检查运行状态与 Hook、预览或应用会话标题、固定/解锁标题、暂停/恢复自动命名、查看模型用量与切换内置模型。当用户要求管理 Antigravity 桌面端会话标题或配置本插件时使用；不用于文章标题、视频标题或文件重命名，也不在普通对话结束时由主 Agent 主动调用。
+description: 管理 Antigravity 桌面端会话的后台自动命名：设置标题语言、配置极简标题、任务状态与显示主题，检查运行状态与 Hook、预览或应用会话标题、固定/解锁标题、暂停/恢复自动命名、查看模型用量与切换内置模型。当用户要求管理 Antigravity 桌面端会话标题或配置本插件时使用；不用于文章标题、视频标题或文件重命名，也不在普通对话结束时由主 Agent 主动调用。
 license: MIT
 compatibility: Antigravity 桌面端专用；需要 Python 3.9+ 与已登录的 agy CLI。需要完整安装插件目录。Windows 上若 `python3` 指向商店占位符请改用 `python`。
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # agy-title-pro
@@ -16,6 +16,10 @@ metadata:
 执行本 Skill 内的 `scripts/run.py`，它会自动定位插件根目录的后台主程序，不依赖固定安装目录名。下文 `<入口>` 表示该 `scripts/run.py` 的绝对路径。
 
 默认会话 ID 自动读取环境变量 `$ANTIGRAVITY_CONVERSATION_ID`；需要操作其他会话时显式传入 UUID，不猜测 ID。
+
+## 标题语言
+
+默认跟随系统首选语言。用 `python3 <入口> status` 检查 config.language 和 target_language。用户指定后用 `python3 <入口> configure --language system` 跟随系统，auto 跟随对话，或指定 zh-CN、zh-TW、en、ja 等语言代码。设置在下次处理会话时生效。language_mismatch 表示模型未按要求本地化，未写入。
 
 ## 显示主题与状态
 
@@ -45,6 +49,12 @@ metadata:
 - 切换内置命名模型（默认 `gemini-4-hydrogen-low`，即 Gemini 4 Hydrogen 的 Low thinking effort，复用本机 Antigravity 登录，无需额外配置；可通过 `agy models` 查看当前可用内置模型，例如切换为 `gemini-4-carbon-low`）：
   `python3 <入口> configure --model gemini-4-carbon-low`
   `python3 <入口> configure --model gemini-4-hydrogen-low`
+
+## 超时与同步
+
+- 正常的 Stop 后台命名遇到进程超时或 print_timeout，复查会话后最多再试一次。用 `python3 <入口> configure --no-retry-on-timeout` 关闭，或用 `--retry-on-timeout` 恢复。手动预览和应用不自动重试超时。
+- timeout_exhausted 表示两次超时，保留原标题。timeout_retries 表示已用的超时重试次数。只有用户要求时才另外调用模型。
+- desktop_sync 为 service_confirmed 表示服务已读回，indexed 表示本地索引一致，pending 表示索引仍不同，unverified 表示无法读取索引。均不证明屏幕已更新。后两种情况可在下一轮自动复核，必要时提醒用户刷新。不要通过自动按键抢焦点或写入数据库。
 
 ## 执行边界与返回状态
 

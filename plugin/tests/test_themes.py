@@ -23,6 +23,7 @@ class ProgressTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        app.atomic_json(self.root / "config.json", {"language":"zh-CN"})
         self.backend = FakeBackend({"name": "旧标题", "turns": [
             {"id": "0", "messages": [{"role": "user", "text": "修复验证码"}]}]})
         self.model = Mock(return_value=answer("active"))
@@ -32,7 +33,7 @@ class ProgressTests(unittest.TestCase):
                                         app.load_config(self.root), apply=apply)
 
     def theme(self, theme):
-        app.atomic_json(self.root / "config.json", {"theme": theme})
+        app.atomic_json(self.root / "config.json", {"theme": theme, "language": "zh-CN"})
 
     def test_lifecycle_preserves_topic_and_reopens(self):
         self.assertEqual(self.process()["title"], "● 登录模块 · 验证码修复")
@@ -96,6 +97,28 @@ class ProgressTests(unittest.TestCase):
     def test_long_reply_retains_final_blocker(self):
         msg = {"role": "assistant", "text": "内容" * 1000 + "构建失败"}
         self.assertTrue(app.excerpt(msg, 300).endswith("构建失败"))
+
+    def test_language_change_invalidates_cache(self):
+        self.process()
+        app.atomic_json(self.root / "config.json", {"language": "en"})
+        self.model.return_value = {"action": "rename", "title": "🧩 Login｜Fix expiry",
+                                   "reason": "translate", "task_state": "active"}, {}
+        self.assertEqual(self.process()["title"], "● Login · Fix expiry")
+        self.assertEqual(self.model.call_args.args[0]["target_language"], "en")
+        self.assertEqual(self.model.call_count, 2)
+
+    def test_english_goal_rejected_for_chinese(self):
+        self.model.return_value = {"action": "rename", "title": "🧩 Login｜Fix expiry",
+                                   "reason": "test", "task_state": "waiting"}, {}
+        self.assertEqual(self.process()["status"], "language_mismatch")
+        self.assertFalse(self.backend.renamed_to)
+
+    def test_language_modes(self):
+        from title_language import resolve
+        for code in ["auto", "zh-Hant", "zh-Hans-CN", "en-US", "ja"]:
+            self.assertEqual(resolve(code), code)
+        with self.assertRaises(ValueError):
+            resolve("not a language")
 
     def test_cli(self):
         entry = Path(__file__).resolve().parents[1] / "skills/agy-title-pro/scripts/run.py"

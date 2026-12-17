@@ -16,10 +16,15 @@ import urllib.parse
 import urllib.request
 
 from usage_ledger import record_attempt
+from title_language import needs_translation
 
 
 class BackendError(RuntimeError):
     pass
+
+
+class ModelTimeout(BackendError):
+    """A timed-out CLI response may contain partial JSON. Never use it."""
 
 
 class ModelSkipped(BackendError):
@@ -401,21 +406,52 @@ class AntigravityBackend:
                 pass
         return titles
 
-    def rename(self, conversation_id: str, title: str, *, allow_pbtxt_fallback: bool = True) -> str:
+    def sync_status(self, conversation_id: str, title: str) -> str:
+        """Read-only check of the desktop index. This cannot observe UI pixels."""
+        indexed = self._read_db_meta(conversation_id).get("db_title")
+        if indexed is None:
+            return "unverified"
+        return "indexed" if indexed == title else "pending"
+
+    def annotation_title(self, conversation_id: str):
+        path = self._pbtxt_path(conversation_id)
+        if not path.is_file():
+            return None
+        return parse_pbtxt_annotation(path.read_text(encoding="utf-8", errors="replace"))["title"]
+
+    def rename(self, conversation_id: str, title: str, *, allow_pbtxt_fallback: bool = True,
+               expected_title: str | None = None) -> str:
         rpc_error = None
         if self.has_rpc:
-            try:
-                updated = self._rpc("UpdateConversation", {
-                    "conversationId": conversation_id,
-                    "annotations": {"title": title},
-                })
-                got = (updated.get("annotations") or {}).get("title")
-                if got == title:
-                    self.last_write_backend = "conversation_service"
-                    return "conversation_service"
-                rpc_error = f"UpdateConversation 返回标题不一致：{got!r}"
-            except BackendError as exc:
-                rpc_error = str(exc)
+            for delay in (0, 0.5):
+                if delay:
+                    time.sleep(delay)
+                try:
+                    current = self._rpc("GetConversation", {"conversationId": conversation_id})
+                    info = current.get("annotations") or {}
+                    seen = info.get("title") or ""
+                    if info.get("archived"):
+                        raise ModelSkipped("archived")
+                    if seen == title:
+                        return "conversation_service"
+                    if expected_title is not None and seen != expected_title:
+                        raise ModelSkipped("stale_result")
+                    self._rpc("UpdateConversation", {
+                        "conversationId": conversation_id,
+                        "annotations": {"title": title},
+                    })
+                    verified = self._rpc("GetConversation", {"conversationId": conversation_id})
+                    got = (verified.get("annotations") or {}).get("title")
+                    if got == title:
+                        self.last_write_backend = "conversation_service"
+                        return "conversation_service"
+                    rpc_error = "会话服务尚未读回新标题"
+                except ModelSkipped:
+                    raise
+                except BackendError as exc:
+                    rpc_error = str(exc)
+                    if re.search(r"HTTP 4(?!29)\d\d", rpc_error):
+                        break
 
         if not allow_pbtxt_fallback:
             raise BackendError(rpc_error or "ConversationService 不可用且已禁用 pbtxt 回退")
@@ -423,6 +459,11 @@ class AntigravityBackend:
         anno_path = self._pbtxt_path(conversation_id)
         anno_path.parent.mkdir(parents=True, exist_ok=True)
         existing = anno_path.read_text(encoding="utf-8", errors="replace") if anno_path.is_file() else ""
+        current = parse_pbtxt_annotation(existing)
+        if current["archived"]:
+            raise ModelSkipped("archived")
+        if expected_title is not None and current["title"] and current["title"] not in (expected_title, title):
+            raise ModelSkipped("stale_result")
         updated_text = replace_pbtxt_title(existing, title)
         fd, tmp_name = tempfile.mkstemp(prefix=".agy-title-pro-", dir=anno_path.parent)
         try:
@@ -430,6 +471,9 @@ class AntigravityBackend:
                 stream.write(updated_text)
                 stream.flush()
                 os.fsync(stream.fileno())
+            latest = anno_path.read_text(encoding="utf-8", errors="replace") if anno_path.is_file() else ""
+            if latest != existing:
+                raise ModelSkipped("stale_result")
             os.replace(tmp_name, anno_path)
         finally:
             if os.path.exists(tmp_name):
@@ -542,6 +586,9 @@ def _call_agy_model(root: Path, conversation_id: str, config: dict, context: dic
             envelope = _extract_json_object(raw_out) if raw_out else {}
             if isinstance(envelope.get("usage"), dict):
                 usage = envelope["usage"]
+            if envelope.get("finished_reason") == "print_timeout":
+                status = "timeout"
+                raise ModelTimeout("agy 返回 print_timeout，已丢弃不完整结果")
             if proc.returncode != 0 or envelope.get("status") != "SUCCESS":
                 status = "process_error"
                 err = envelope.get("error") or (proc.stderr or "").strip()[:200] or f"exit={proc.returncode}"
@@ -551,7 +598,7 @@ def _call_agy_model(root: Path, conversation_id: str, config: dict, context: dic
             return result, usage
         except subprocess.TimeoutExpired as exc:
             status = "timeout"
-            raise BackendError("独立命名模型超时；原标题保留") from exc
+            raise ModelTimeout("独立命名模型超时；原标题保留") from exc
         except BackendError:
             if status == "interrupted":
                 status = "invalid_json"
@@ -609,12 +656,16 @@ def generate_title(root: Path, conversation_id: str, config: dict, context: dict
     current = context.get("current_title", "")
     legacy = current.count("｜") != 1 or current.startswith("🛠")
     remaining = deadline - time.monotonic()
-    if candidate.get("action") == "keep" and legacy and usage and remaining > 8:
+    language = context.get("target_language", "auto")
+    proposed = current if candidate.get("action") == "keep" else candidate.get("title")
+    mismatch = isinstance(proposed, str) and needs_translation(proposed, language)
+    if not context.get("timeout_retry") and (mismatch or (candidate.get("action") == "keep" and legacy)) and usage and remaining > 8:
         candidate, retry_usage = _generate_once(
             root, conversation_id, config,
             {
                 **context,
                 "naming_feedback": (
+                    f"请用 {language} 重写目标短语并返回 rename，保留产品名。" if mismatch else
                     "原标题尚未符合「emoji 对象｜目标」结构，或仍使用旧开发图标。"
                     "请重新核对：有明确对象和目标时只迁移格式，保留准确主线；只有依据不足时 keep。"
                 ),

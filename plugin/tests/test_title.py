@@ -26,7 +26,7 @@ class FakeBackend:
     def list_titles(self, project_id: str = "", *, exclude_id: str = "") -> set[str]:
         return set(self.titles)
 
-    def rename(self, conversation_id: str, title: str, *, allow_pbtxt_fallback: bool = True) -> str:
+    def rename(self, conversation_id: str, title: str, *, allow_pbtxt_fallback: bool = True, expected_title=None) -> str:
         self.conv["name"] = title
         self.renamed_to.append(title)
         return "conversation_service"
